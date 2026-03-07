@@ -1,71 +1,39 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useLocalStorage } from './useLocalStorage';
-import { AnalyticsData, UserAnswer, AccountCategory, QuestionCategory } from '@/types';
+import { AnalyticsData, UserAnswer, AccountCategory } from '@/types';
 import { questions } from '@/data/questions';
 import { getAccountByName } from '@/data/accounts';
 
 const initialAnalytics: AnalyticsData = {
-  totalAnswered: 0,
-  correctCount: 0,
-  categoryStats: {
-    merchandise: { total: 0, correct: 0 },
-    'fixed-assets': { total: 0, correct: 0 },
-    closing: { total: 0, correct: 0 },
-    'cash-and-deposits': { total: 0, correct: 0 },
-    'receivables-payables': { total: 0, correct: 0 },
-    taxes: { total: 0, correct: 0 },
-    capital: { total: 0, correct: 0 },
-  },
-  accountCategoryStats: {
-    asset: { total: 0, correct: 0 },
-    liability: { total: 0, correct: 0 },
-    equity: { total: 0, correct: 0 },
-    revenue: { total: 0, correct: 0 },
-    expense: { total: 0, correct: 0 },
-  },
+  questionResults: {},
   recentResults: [],
 };
 
 export function useAnalytics() {
-  const [analytics, setAnalytics] = useLocalStorage<AnalyticsData>('bk3-analytics', initialAnalytics);
+  const [analytics, setAnalytics] = useLocalStorage<AnalyticsData>('bk3-analytics-v2', initialAnalytics);
 
   const recordAnswer = useCallback(
     (answer: UserAnswer) => {
-      const question = questions.find((q) => q.id === answer.questionId);
-      if (!question) return;
-
       setAnalytics((prev) => {
-        const newCategoryStats = { ...prev.categoryStats };
-        const cat = question.category;
-        newCategoryStats[cat] = {
-          total: (newCategoryStats[cat]?.total || 0) + 1,
-          correct: (newCategoryStats[cat]?.correct || 0) + (answer.isCorrect ? 1 : 0),
-        };
+        const existing = prev.questionResults[answer.questionId];
+        // Once correct, stays correct (best result policy)
+        const isCorrect = (existing?.isCorrect) || answer.isCorrect;
 
-        const newAccountCategoryStats = { ...prev.accountCategoryStats };
-        const involvedCategories = new Set<AccountCategory>();
-        question.answers.forEach((a) => {
-          const debitAcc = getAccountByName(a.debitAccount);
-          const creditAcc = getAccountByName(a.creditAccount);
-          if (debitAcc) involvedCategories.add(debitAcc.category);
-          if (creditAcc) involvedCategories.add(creditAcc.category);
-        });
-        involvedCategories.forEach((accCat) => {
-          newAccountCategoryStats[accCat] = {
-            total: (newAccountCategoryStats[accCat]?.total || 0) + 1,
-            correct: (newAccountCategoryStats[accCat]?.correct || 0) + (answer.isCorrect ? 1 : 0),
-          };
-        });
+        const newQuestionResults = {
+          ...prev.questionResults,
+          [answer.questionId]: {
+            questionId: answer.questionId,
+            isCorrect,
+            lastAttemptTimestamp: answer.timestamp,
+          },
+        };
 
         const newRecent = [answer, ...prev.recentResults].slice(0, 100);
 
         return {
-          totalAnswered: prev.totalAnswered + 1,
-          correctCount: prev.correctCount + (answer.isCorrect ? 1 : 0),
-          categoryStats: newCategoryStats,
-          accountCategoryStats: newAccountCategoryStats,
+          questionResults: newQuestionResults,
           recentResults: newRecent,
         };
       });
@@ -77,5 +45,48 @@ export function useAnalytics() {
     setAnalytics(initialAnalytics);
   }, [setAnalytics]);
 
-  return { analytics, recordAnswer, resetAnalytics };
+  // Derive all stats from questionResults
+  const stats = useMemo(() => {
+    const results = Object.values(analytics.questionResults);
+    const totalAnswered = results.length;
+    const correctCount = results.filter((r) => r.isCorrect).length;
+
+    const categoryStats: Record<string, { total: number; correct: number }> = {};
+    const accountCategoryStats: Record<string, { total: number; correct: number }> = {};
+
+    results.forEach((result) => {
+      const question = questions.find((q) => q.id === result.questionId);
+      if (!question) return;
+
+      const cat = question.category;
+      if (!categoryStats[cat]) categoryStats[cat] = { total: 0, correct: 0 };
+      categoryStats[cat].total += 1;
+      if (result.isCorrect) categoryStats[cat].correct += 1;
+
+      const involvedCategories: AccountCategory[] = [];
+      question.answers.forEach((a) => {
+        const debitAcc = getAccountByName(a.debitAccount);
+        const creditAcc = getAccountByName(a.creditAccount);
+        if (debitAcc && !involvedCategories.includes(debitAcc.category)) {
+          involvedCategories.push(debitAcc.category);
+        }
+        if (creditAcc && !involvedCategories.includes(creditAcc.category)) {
+          involvedCategories.push(creditAcc.category);
+        }
+      });
+      involvedCategories.forEach((accCat) => {
+        if (!accountCategoryStats[accCat]) accountCategoryStats[accCat] = { total: 0, correct: 0 };
+        accountCategoryStats[accCat].total += 1;
+        if (result.isCorrect) accountCategoryStats[accCat].correct += 1;
+      });
+    });
+
+    const incorrectQuestionIds = results
+      .filter((r) => !r.isCorrect)
+      .map((r) => r.questionId);
+
+    return { totalAnswered, correctCount, categoryStats, accountCategoryStats, incorrectQuestionIds };
+  }, [analytics.questionResults]);
+
+  return { analytics, stats, recordAnswer, resetAnalytics };
 }

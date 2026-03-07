@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { Suspense, useState, useMemo, useCallback, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { questions } from '@/data/questions';
 import { Question, JournalEntry, QuestionCategory, Difficulty, CATEGORY_LABELS, DIFFICULTY_LABELS } from '@/types';
 import JournalEntryForm from '@/components/JournalEntryForm';
@@ -9,50 +10,69 @@ import TAccount from '@/components/TAccount';
 import { useAnalytics } from '@/hooks/useAnalytics';
 
 function checkAnswer(question: Question, userEntries: JournalEntry[]): boolean {
-  // Build aggregated debit/credit maps for correct answers
-  const correctDebits = new Map<string, number>();
-  const correctCredits = new Map<string, number>();
+  const correctDebits: Record<string, number> = {};
+  const correctCredits: Record<string, number> = {};
   question.answers.forEach((a) => {
     if (a.debitAccount && a.debitAmount > 0) {
-      correctDebits.set(a.debitAccount, (correctDebits.get(a.debitAccount) || 0) + a.debitAmount);
+      correctDebits[a.debitAccount] = (correctDebits[a.debitAccount] || 0) + a.debitAmount;
     }
     if (a.creditAccount && a.creditAmount > 0) {
-      correctCredits.set(a.creditAccount, (correctCredits.get(a.creditAccount) || 0) + a.creditAmount);
+      correctCredits[a.creditAccount] = (correctCredits[a.creditAccount] || 0) + a.creditAmount;
     }
   });
 
-  // Build aggregated maps for user answers
-  const userDebits = new Map<string, number>();
-  const userCredits = new Map<string, number>();
+  const userDebitEntries: Record<string, number> = {};
+  const userCreditEntries: Record<string, number> = {};
   userEntries.forEach((e) => {
     if (e.debitAccount && e.debitAmount > 0) {
-      userDebits.set(e.debitAccount, (userDebits.get(e.debitAccount) || 0) + e.debitAmount);
+      userDebitEntries[e.debitAccount] = (userDebitEntries[e.debitAccount] || 0) + e.debitAmount;
     }
     if (e.creditAccount && e.creditAmount > 0) {
-      userCredits.set(e.creditAccount, (userCredits.get(e.creditAccount) || 0) + e.creditAmount);
+      userCreditEntries[e.creditAccount] = (userCreditEntries[e.creditAccount] || 0) + e.creditAmount;
     }
   });
 
-  // Compare
-  if (correctDebits.size !== userDebits.size || correctCredits.size !== userCredits.size) return false;
-  for (const [account, amount] of correctDebits) {
-    if (userDebits.get(account) !== amount) return false;
+  const correctDebitKeys = Object.keys(correctDebits);
+  const correctCreditKeys = Object.keys(correctCredits);
+  if (correctDebitKeys.length !== Object.keys(userDebitEntries).length) return false;
+  if (correctCreditKeys.length !== Object.keys(userCreditEntries).length) return false;
+  for (const account of correctDebitKeys) {
+    if (userDebitEntries[account] !== correctDebits[account]) return false;
   }
-  for (const [account, amount] of correctCredits) {
-    if (userCredits.get(account) !== amount) return false;
+  for (const account of correctCreditKeys) {
+    if (userCreditEntries[account] !== correctCredits[account]) return false;
   }
   return true;
 }
 
-export default function PracticePage() {
+function PracticeContent() {
+  const searchParams = useSearchParams();
+  const questionIdParam = searchParams.get('q');
+  const categoryParam = searchParams.get('category') as QuestionCategory | null;
+
   const [selectedCategory, setSelectedCategory] = useState<QuestionCategory | 'all'>('all');
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty | 'all'>('all');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [showResult, setShowResult] = useState(false);
   const [lastResult, setLastResult] = useState<{ entries: JournalEntry[]; isCorrect: boolean } | null>(null);
   const [userEntries, setUserEntries] = useState<JournalEntry[]>([]);
+  const [targetQuestionId, setTargetQuestionId] = useState<string | null>(null);
 
   const { recordAnswer } = useAnalytics();
+
+  // Handle URL params on mount
+  useEffect(() => {
+    if (questionIdParam) {
+      setTargetQuestionId(questionIdParam);
+      const q = questions.find((qq) => qq.id === questionIdParam);
+      if (q) {
+        setSelectedCategory(q.category);
+        setSelectedDifficulty('all');
+      }
+    } else if (categoryParam && Object.keys(CATEGORY_LABELS).includes(categoryParam)) {
+      setSelectedCategory(categoryParam);
+    }
+  }, [questionIdParam, categoryParam]);
 
   const filteredQuestions = useMemo(() => {
     return questions.filter((q) => {
@@ -61,6 +81,17 @@ export default function PracticePage() {
       return true;
     });
   }, [selectedCategory, selectedDifficulty]);
+
+  // When targetQuestionId is set and filtered questions are computed, jump to it
+  useEffect(() => {
+    if (targetQuestionId && filteredQuestions.length > 0) {
+      const idx = filteredQuestions.findIndex((q) => q.id === targetQuestionId);
+      if (idx >= 0) {
+        setCurrentIndex(idx);
+      }
+      setTargetQuestionId(null);
+    }
+  }, [targetQuestionId, filteredQuestions]);
 
   const currentQuestion = filteredQuestions[currentIndex] || null;
 
@@ -216,6 +247,14 @@ export default function PracticePage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function PracticePage() {
+  return (
+    <Suspense fallback={<div className="text-center py-8 text-gray-500">読み込み中...</div>}>
+      <PracticeContent />
+    </Suspense>
   );
 }
 

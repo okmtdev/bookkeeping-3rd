@@ -41,11 +41,17 @@ export interface UserAnswer {
   timestamp: number;
 }
 
+// Per-question best result: once correct, stays correct
+export interface QuestionResult {
+  questionId: string;
+  isCorrect: boolean;
+  lastAttemptTimestamp: number;
+}
+
 export interface AnalyticsData {
-  totalAnswered: number;
-  correctCount: number;
-  categoryStats: Record<QuestionCategory, { total: number; correct: number }>;
-  accountCategoryStats: Record<AccountCategory, { total: number; correct: number }>;
+  // Per-question best results (key: questionId)
+  questionResults: Record<string, QuestionResult>;
+  // Recent answer history (for timeline display only, not for stats)
   recentResults: UserAnswer[];
 }
 
