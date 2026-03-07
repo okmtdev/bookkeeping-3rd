@@ -54,78 +54,65 @@ export default function JournalEntryForm({ onSubmit, disabled }: Props) {
 
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b-2 border-gray-300">
-              <th className="text-left py-2 px-1 text-blue-700 w-[35%]">借方（デビット）</th>
-              <th className="text-right py-2 px-1 text-blue-700 w-[15%]">金額</th>
-              <th className="text-left py-2 px-1 text-red-700 w-[35%]">貸方（クレジット）</th>
-              <th className="text-right py-2 px-1 text-red-700 w-[15%]">金額</th>
-              <th className="w-8"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, i) => (
-              <tr key={i} className="border-b border-gray-200">
-                <td className="py-2 px-1">
-                  <AccountSelector
-                    value={row.debitAccount}
-                    onChange={(v) => updateRow(i, 'debitAccount', v)}
-                    placeholder="借方科目"
-                  />
-                </td>
-                <td className="py-2 px-1">
-                  <input
-                    type="number"
-                    value={row.debitAmount}
-                    onChange={(e) => updateRow(i, 'debitAmount', e.target.value)}
-                    placeholder="0"
-                    disabled={disabled}
-                    className="w-full px-2 py-2 border border-gray-300 rounded text-right font-mono text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </td>
-                <td className="py-2 px-1">
-                  <AccountSelector
-                    value={row.creditAccount}
-                    onChange={(v) => updateRow(i, 'creditAccount', v)}
-                    placeholder="貸方科目"
-                  />
-                </td>
-                <td className="py-2 px-1">
-                  <input
-                    type="number"
-                    value={row.creditAmount}
-                    onChange={(e) => updateRow(i, 'creditAmount', e.target.value)}
-                    placeholder="0"
-                    disabled={disabled}
-                    className="w-full px-2 py-2 border border-gray-300 rounded text-right font-mono text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
-                  />
-                </td>
-                <td className="py-2 px-1">
-                  {rows.length > 1 && (
-                    <button
-                      onClick={() => removeRow(i)}
-                      className="text-gray-400 hover:text-red-500 text-lg"
-                      title="行を削除"
-                    >
-                      ×
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="border-t-2 border-gray-300 font-bold">
-              <td className="py-2 px-1 text-right" colSpan={1}>合計</td>
-              <td className="py-2 px-1 text-right font-mono">¥{debitTotal.toLocaleString()}</td>
-              <td className="py-2 px-1 text-right">合計</td>
-              <td className="py-2 px-1 text-right font-mono">¥{creditTotal.toLocaleString()}</td>
-              <td></td>
-            </tr>
-          </tfoot>
-        </table>
+      <div className="space-y-3">
+        {rows.map((row, i) => (
+          <div key={i} className="border rounded-lg p-3 bg-gray-50 relative">
+            {rows.length > 1 && (
+              <button
+                onClick={() => removeRow(i)}
+                className="absolute top-2 right-2 text-gray-400 hover:text-red-500 text-lg leading-none"
+                title="行を削除"
+              >
+                ×
+              </button>
+            )}
+            {rows.length > 1 && (
+              <div className="text-xs text-gray-400 mb-2">仕訳 {i + 1}</div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* 借方 */}
+              <div>
+                <label className="text-xs font-semibold text-blue-700 mb-1 block">借方（デビット）</label>
+                <AccountSelector
+                  value={row.debitAccount}
+                  onChange={(v) => updateRow(i, 'debitAccount', v)}
+                  placeholder="借方科目を選択"
+                />
+                <input
+                  type="number"
+                  value={row.debitAmount}
+                  onChange={(e) => updateRow(i, 'debitAmount', e.target.value)}
+                  placeholder="金額"
+                  disabled={disabled}
+                  className="w-full mt-2 px-3 py-2 border border-gray-300 rounded-lg text-right font-mono text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+                />
+              </div>
+              {/* 貸方 */}
+              <div>
+                <label className="text-xs font-semibold text-red-700 mb-1 block">貸方（クレジット）</label>
+                <AccountSelector
+                  value={row.creditAccount}
+                  onChange={(v) => updateRow(i, 'creditAccount', v)}
+                  placeholder="貸方科目を選択"
+                />
+                <input
+                  type="number"
+                  value={row.creditAmount}
+                  onChange={(e) => updateRow(i, 'creditAmount', e.target.value)}
+                  placeholder="金額"
+                  disabled={disabled}
+                  className="w-full mt-2 px-3 py-2 border border-gray-300 rounded-lg text-right font-mono text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+
+        {/* 合計表示 */}
+        <div className="flex justify-between items-center px-3 py-2 bg-gray-100 rounded-lg text-sm font-bold">
+          <div className="text-blue-700">借方合計: <span className="font-mono">¥{debitTotal.toLocaleString()}</span></div>
+          <div className="text-red-700">貸方合計: <span className="font-mono">¥{creditTotal.toLocaleString()}</span></div>
+        </div>
       </div>
 
       {debitTotal > 0 && creditTotal > 0 && !isBalanced && (
